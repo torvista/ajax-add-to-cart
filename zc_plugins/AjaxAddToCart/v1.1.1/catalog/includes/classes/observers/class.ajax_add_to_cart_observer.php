@@ -48,137 +48,215 @@ class ajax_add_to_cart_observer extends base
         }
 
         if ($eventID === 'NOTIFY_ZEN_REDIRECT') {
-            $isAjax = (!empty($_POST['ajax_add_to_cart']) || !empty($_GET['ajax_add_to_cart']));
+            if (!$this->shouldHandleAjaxCartRedirect()) {
+                return;
+            }
 
-            if ($isAjax) {
-                global $currencies;
+            global $currencies;
 
-                $success = true;
-                $messages = [];
+            $success = true;
+            $messages = [];
 
-                if (isset($_SESSION['messageToStack']) && is_array($_SESSION['messageToStack'])) {
-                    foreach ($_SESSION['messageToStack'] as $key => $message) {
-                        if (isset($message['type']) && in_array($message['type'], ['error', 'warning', 'caution'], true)) {
-                            $success = false;
-                        }
-                        if (isset($message['text']) && $message['type'] !== 'success') {
-                            $messages[] = strip_tags($message['text']);
-                        }
-                        unset($_SESSION['messageToStack'][$key]);
+            if (isset($_SESSION['messageToStack']) && is_array($_SESSION['messageToStack'])) {
+                foreach ($_SESSION['messageToStack'] as $key => $message) {
+                    if (isset($message['type']) && in_array($message['type'], ['error', 'warning', 'caution'], true)) {
+                        $success = false;
                     }
-                    $_SESSION['messageToStack'] = array_values($_SESSION['messageToStack']);
+                    if (isset($message['text']) && $message['type'] !== 'success') {
+                        $messages[] = $this->toPlainText((string)$message['text']);
+                    }
+                    unset($_SESSION['messageToStack'][$key]);
                 }
+                $_SESSION['messageToStack'] = array_values($_SESSION['messageToStack']);
+            }
 
-                if ($success) {
-                    $added_products = [];
+            if ($success) {
+                $added_products = [];
 
-                    if (!empty($_POST['products_id']) && is_array($_POST['products_id'])) {
-                        foreach ($_POST['products_id'] as $k => $v) {
-                            // Multiple Products via Quantity Boxes (Key = Product ID, Value = Quantity)
-                            if (is_numeric($k) && (int)$k > 0) {
-                                if (is_numeric($v) && (float)$v > 0) {
-                                    $added_products[(int)$k] = (int)$k;
-                                }
-                            }
-                            // Multiple Products via Checkboxes (Key = sequential array index, Value = Product ID)
-                            elseif (is_numeric($v) && (int)$v > 0) {
-                                $qty = 1;
-                                if (isset($_POST['cart_quantity']) && is_array($_POST['cart_quantity']) && isset($_POST['cart_quantity'][$v])) {
-                                    $qty = (float)$_POST['cart_quantity'][$v];
-                                }
-                                if ($qty > 0) {
-                                    $added_products[(int)$v] = (int)$v;
-                                }
+                if (!empty($_POST['products_id']) && is_array($_POST['products_id'])) {
+                    foreach ($_POST['products_id'] as $k => $v) {
+                        // Multiple Products via Quantity Boxes (Key = Product ID, Value = Quantity)
+                        if (is_numeric($k) && (int)$k > 0) {
+                            if (is_numeric($v) && (float)$v > 0) {
+                                $added_products[(int)$k] = (int)$k;
                             }
                         }
-                    }
-                    // Standard Single Product Forms
-                    elseif (!empty($_POST['products_id'])) {
-                        $added_products[(int)$_POST['products_id']] = (int)$_POST['products_id'];
-                    }
-                    // Direct "Buy Now" links
-                    elseif (!empty($_GET['products_id'])) {
-                        $added_products[(int)$_GET['products_id']] = (int)$_GET['products_id'];
-                    }
-
-                    $productNames = [];
-                    foreach ($added_products as $pID) {
-                        $name = zen_get_products_name($pID);
-                        if (!empty($name)) {
-                            $productNames[] = zen_output_string_protected($name);
-                        }
-                    }
-
-                    if (!empty($productNames)) {
-                        $productNamesList = '<b>' . implode('</b>, <b>', $productNames) . '</b>';
-                        $messages[] = sprintf(AJAX_ADD_TO_CART_SUCCESS_ADDED, $productNamesList);
-                    } else {
-                        $messages[] = AJAX_ADD_TO_CART_SUCCESS_MESSAGE;
-                    }
-                }
-
-                // Generate the exact native HTML for the Quantity in Cart text
-                $productQtyHtml = '';
-                if (isset($_SESSION['cart'])) {
-                    $target_pID = 0;
-                    if (!empty($_POST['products_id'])) {
-                        if (is_array($_POST['products_id'])) {
-                            reset($_POST['products_id']);
-                            $target_pID = (int)key($_POST['products_id']);
-                        } else {
-                            $target_pID = (int)$_POST['products_id'];
-                        }
-                    } elseif (!empty($_GET['products_id'])) {
-                        $target_pID = (int)$_GET['products_id'];
-                    }
-
-                    if ($target_pID > 0) {
-                        // Check switch for showing QTY on this specific product
-                        $show_qty = function_exists('zen_get_show_product_switch') ? zen_get_show_product_switch($target_pID, 'in_cart_qty') : 1;
-
-                        if ($show_qty == 1) {
-                            // Sums up all attributes natively
-                            $qty = $_SESSION['cart']->in_cart_mixed($target_pID);
-
+                        // Multiple Products via Checkboxes (Key = sequential array index, Value = Product ID)
+                        elseif (is_numeric($v) && (int)$v > 0) {
+                            $qty = 1;
+                            if (isset($_POST['cart_quantity']) && is_array($_POST['cart_quantity']) && isset($_POST['cart_quantity'][$v])) {
+                                $qty = (float)$_POST['cart_quantity'][$v];
+                            }
                             if ($qty > 0) {
-                                $prefix = defined('PRODUCTS_ORDER_QTY_TEXT_IN_CART') ? PRODUCTS_ORDER_QTY_TEXT_IN_CART : 'Quantity in Cart: ';
-                                // Wrap it in the exact markup native templates use, but add a class so we can reliably target it
-                                $productQtyHtml = '<p class="cartInCart"><strong>' . $prefix . $qty . '</strong></p>';
+                                $added_products[(int)$v] = (int)$v;
                             }
                         }
                     }
                 }
-
-                $sideboxData = $this->renderShoppingCartSidebox();
-                $headerCartHtml = '';
-                if ($success && isset($_SESSION['cart']) && is_object($_SESSION['cart']) && $_SESSION['cart']->count_contents() > 0) {
-                    $headerCartHtml = $this->renderHeaderCartLinks();
+                // Standard Single Product Forms
+                elseif (!empty($_POST['products_id'])) {
+                    $added_products[(int)$_POST['products_id']] = (int)$_POST['products_id'];
+                }
+                // Direct "Buy Now" links
+                elseif (!empty($_GET['products_id'])) {
+                    $added_products[(int)$_GET['products_id']] = (int)$_GET['products_id'];
                 }
 
-                $response = [
-                    'success' => $success,
-                    'messages' => $messages,
-                    'cartCount' => isset($_SESSION['cart']) ? $_SESSION['cart']->count_contents() : 0,
-                    'cartTotal' => (isset($_SESSION['cart']) && is_object($currencies)) ? strip_tags($currencies->format($_SESSION['cart']->show_total())) : 0,
-                    'sideboxHtml' => $sideboxData['html'],
-                    'sideboxColumn' => $sideboxData['column'],
-                    'columnBoxes' => $sideboxData['columnBoxes'],
-                    'productQtyHtml' => $productQtyHtml,
-                    'headerCartHtml' => $headerCartHtml,
-                ];
-
-                $p1 = null;
-                $this->notify('NOTIFY_AJAX_ADD_TO_CART_FILTER_RESPONSE', $p1, $response);
-
-                while (ob_get_level() > 0) {
-                    if (!@ob_end_clean()) break;
+                $productNames = [];
+                foreach ($added_products as $pID) {
+                    $name = zen_get_products_name($pID);
+                    if (!empty($name)) {
+                        $productNames[] = $this->toPlainText($name);
+                    }
                 }
 
-                header('Content-Type: application/json; charset=utf-8');
-                echo json_encode($response, JSON_INVALID_UTF8_SUBSTITUTE);
-                exit;
+                if (!empty($productNames)) {
+                    $messages[] = sprintf(AJAX_ADD_TO_CART_SUCCESS_ADDED, implode(', ', $productNames));
+                } else {
+                    $messages[] = AJAX_ADD_TO_CART_SUCCESS_MESSAGE;
+                }
+            }
+
+            // Generate the exact native HTML for the Quantity in Cart text
+            $productQtyHtml = '';
+            if (isset($_SESSION['cart'])) {
+                $target_pID = 0;
+                if (!empty($_POST['products_id'])) {
+                    if (is_array($_POST['products_id'])) {
+                        reset($_POST['products_id']);
+                        $target_pID = (int)key($_POST['products_id']);
+                    } else {
+                        $target_pID = (int)$_POST['products_id'];
+                    }
+                } elseif (!empty($_GET['products_id'])) {
+                    $target_pID = (int)$_GET['products_id'];
+                }
+
+                if ($target_pID > 0) {
+                    // Check switch for showing QTY on this specific product
+                    $show_qty = function_exists('zen_get_show_product_switch') ? zen_get_show_product_switch($target_pID, 'in_cart_qty') : 1;
+
+                    if ($show_qty == 1) {
+                        // Sums up all attributes natively
+                        $qty = $_SESSION['cart']->in_cart_mixed($target_pID);
+
+                        if ($qty > 0) {
+                            $prefix = defined('PRODUCTS_ORDER_QTY_TEXT_IN_CART') ? PRODUCTS_ORDER_QTY_TEXT_IN_CART : 'Quantity in Cart: ';
+                            $charset = defined('CHARSET') ? CHARSET : 'UTF-8';
+                            // Wrap it in the exact markup native templates use, but add a class so we can reliably target it
+                            $productQtyHtml = '<p class="cartInCart"><strong>' . htmlspecialchars($prefix, ENT_QUOTES, $charset) . htmlspecialchars((string)$qty, ENT_QUOTES, $charset) . '</strong></p>';
+                        }
+                    }
+                }
+            }
+
+            $sideboxData = $this->renderShoppingCartSidebox();
+            $headerCartHtml = '';
+            if ($success && isset($_SESSION['cart']) && is_object($_SESSION['cart']) && $_SESSION['cart']->count_contents() > 0) {
+                $headerCartHtml = $this->renderHeaderCartLinks();
+            }
+
+            $cartTotalFormatted = (isset($_SESSION['cart']) && is_object($currencies)) ? $currencies->format($_SESSION['cart']->show_total()) : '0';
+
+            $response = [
+                'success' => $success,
+                'messages' => $messages,
+                'cartCount' => isset($_SESSION['cart']) ? (int)$_SESSION['cart']->count_contents() : 0,
+                'cartTotal' => $this->toPlainText((string)$cartTotalFormatted),
+                'sideboxHtml' => $sideboxData['html'],
+                'sideboxColumn' => $sideboxData['column'],
+                'columnBoxes' => $sideboxData['columnBoxes'],
+                'productQtyHtml' => $productQtyHtml,
+                'headerCartHtml' => $headerCartHtml,
+            ];
+
+            $p1 = null;
+            $this->notify('NOTIFY_AJAX_ADD_TO_CART_FILTER_RESPONSE', $p1, $response);
+
+            $this->sanitizeAjaxResponse($response);
+
+            while (ob_get_level() > 0) {
+                if (!@ob_end_clean()) break;
+            }
+
+            header('Content-Type: application/json; charset=utf-8');
+            header('X-Content-Type-Options: nosniff');
+            echo json_encode($response, JSON_INVALID_UTF8_SUBSTITUTE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+            exit;
+        }
+    }
+
+    /**
+     * Convert a cart/redirect request into JSON only for a real add-to-cart action
+     * after language files, session, template, and the cart handler are available.
+     */
+    private function shouldHandleAjaxCartRedirect(): bool
+    {
+        $hasFlag = (!empty($_POST['ajax_add_to_cart']) || !empty($_GET['ajax_add_to_cart']));
+        if (!$hasFlag) {
+            return false;
+        }
+
+        // init_sanitize redirects happen before language files are loaded.
+        if (!defined('AJAX_ADD_TO_CART_SUCCESS_MESSAGE') || !defined('AJAX_ADD_TO_CART_SUCCESS_ADDED')) {
+            return false;
+        }
+
+        global $session_started, $template, $messageStack;
+        if (empty($session_started) || !isset($template) || !is_object($template) || !isset($messageStack) || !is_object($messageStack)) {
+            return false;
+        }
+
+        $action = (isset($_GET['action']) && is_string($_GET['action'])) ? $_GET['action'] : '';
+        $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
+
+        if ($action === 'buy_now') {
+            return $method === 'GET' && !empty($_GET['products_id']);
+        }
+
+        if (!in_array($action, ['add_product', 'multiple_products_add_product'], true) || $method !== 'POST') {
+            return false;
+        }
+
+        return $this->hasValidPostSecurityToken();
+    }
+
+    private function hasValidPostSecurityToken(): bool
+    {
+        if (!isset($_SESSION['securityToken'], $_POST['securityToken'])) {
+            return false;
+        }
+
+        return hash_equals((string)$_SESSION['securityToken'], (string)$_POST['securityToken']);
+    }
+
+    private function toPlainText(string $value): string
+    {
+        $value = preg_replace('/<\s*br\s*\/?\s*>/i', "\n", $value) ?? $value;
+        $value = strip_tags($value);
+        $charset = defined('CHARSET') ? CHARSET : 'UTF-8';
+
+        return html_entity_decode($value, ENT_QUOTES | ENT_HTML5, $charset);
+    }
+
+    /**
+     * Keep modal/header text fields as plain text after plugins filter the response.
+     *
+     * @param array<string, mixed> $response
+     */
+    private function sanitizeAjaxResponse(array &$response): void
+    {
+        $plainMessages = [];
+        if (!empty($response['messages']) && is_array($response['messages'])) {
+            foreach ($response['messages'] as $message) {
+                $plainMessages[] = $this->toPlainText((string)$message);
             }
         }
+        $response['messages'] = $plainMessages;
+        $response['success'] = !empty($response['success']);
+        $response['cartCount'] = (int)($response['cartCount'] ?? 0);
+        $response['cartTotal'] = $this->toPlainText((string)($response['cartTotal'] ?? ''));
+        $response['cartTotalText'] = $response['cartTotal'];
     }
 
     private function renderShoppingCartSidebox(): array
@@ -194,29 +272,36 @@ class ajax_add_to_cart_observer extends base
 
             if (file_exists($sidebox_module)) {
                 $column_box_default = 'tpl_box_default_left.php';
-                $column_width = defined('BOX_WIDTH_LEFT') ? BOX_WIDTH_LEFT : '150px';
+                $column_width = defined('BOX_WIDTH_LEFT') ? BOX_WIDTH_LEFT : '150';
 
                 $tDir = isset($template_dir) ? $template_dir : 'default';
 
-                $layout_sql = "SELECT layout_box_location FROM " . TABLE_LAYOUT_BOXES . "
+                $layout_sql = "SELECT layout_box_location, layout_box_status FROM " . TABLE_LAYOUT_BOXES . "
                                WHERE layout_box_name = 'shopping_cart.php' AND layout_template = '" . zen_db_input($tDir) . "' LIMIT 1";
                 $layout_check = $db->Execute($layout_sql);
 
                 if ($layout_check->EOF) {
-                    $layout_sql = "SELECT layout_box_location FROM " . TABLE_LAYOUT_BOXES . "
+                    $layout_sql = "SELECT layout_box_location, layout_box_status FROM " . TABLE_LAYOUT_BOXES . "
                                    WHERE layout_box_name = 'shopping_cart.php' AND layout_template = 'default' LIMIT 1";
                     $layout_check = $db->Execute($layout_sql);
                     $tDir = 'default';
                 }
 
-                $my_location = 0;
-                if (!$layout_check->EOF) {
-                    $my_location = (int)$layout_check->fields['layout_box_location'];
-                    if ($my_location === 1) {
-                        $column_box_default = 'tpl_box_default_right.php';
-                        $column_width = defined('BOX_WIDTH_RIGHT') ? BOX_WIDTH_RIGHT : '150px';
-                        $sideboxColumn = 'right';
-                    }
+                // Native columns only render boxes with layout_box_status = 1.
+                // Skip HTML generation when the shopping cart sidebox is turned off.
+                if ($layout_check->EOF || (int)$layout_check->fields['layout_box_status'] !== 1) {
+                    return [
+                        'html' => '',
+                        'column' => $sideboxColumn,
+                        'columnBoxes' => $columnBoxes
+                    ];
+                }
+
+                $my_location = (int)$layout_check->fields['layout_box_location'];
+                if ($my_location === 1) {
+                    $column_box_default = 'tpl_box_default_right.php';
+                    $column_width = defined('BOX_WIDTH_RIGHT') ? BOX_WIDTH_RIGHT : '150';
+                    $sideboxColumn = 'right';
                 }
 
                 $all_boxes_sql = "SELECT layout_box_name FROM " . TABLE_LAYOUT_BOXES . "

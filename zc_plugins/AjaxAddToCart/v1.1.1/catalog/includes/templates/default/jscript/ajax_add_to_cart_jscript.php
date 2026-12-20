@@ -17,7 +17,27 @@
                 var inCartParent = "<?= defined('AJAX_ADD_TO_CART_IN_CART_PARENT') ? addslashes(AJAX_ADD_TO_CART_IN_CART_PARENT) : '#cartAdd' ?>";
                 var headerNavSelector = <?= json_encode(defined('AJAX_ADD_TO_CART_HEADER_NAV_SELECTOR') ? AJAX_ADD_TO_CART_HEADER_NAV_SELECTOR : '#navMain ul, ul.navbar-nav') ?>;
                 var headerCartSelector = <?= json_encode(defined('AJAX_ADD_TO_CART_HEADER_CART_SELECTOR') ? AJAX_ADD_TO_CART_HEADER_CART_SELECTOR : 'a[href*="shopping_cart"], a.navCartContentsIndicator') ?>;
-                var defaultSuccessMsg = "<?= addslashes(AJAX_ADD_TO_CART_SUCCESS_MESSAGE) ?>";
+                var defaultSuccessMsg = <?= json_encode(AJAX_ADD_TO_CART_SUCCESS_MESSAGE) ?>;
+                var errorNotice = <?= json_encode(JSCRIPT_AJAX_CART_ERROR_REQUEST_NOTICE) ?>;
+                var errorFallback = <?= json_encode(JSCRIPT_AJAX_CART_ERROR_REQUEST) ?>;
+                function appendPlainLines($el, lines) {
+                    $el.empty();
+                    if (!lines || !lines.length) {
+                        return;
+                    }
+                    for (var i = 0; i < lines.length; i++) {
+                        if (i > 0) {
+                            $el.append(document.createElement('br'));
+                        }
+                        var parts = String(lines[i]).split('\n');
+                        for (var j = 0; j < parts.length; j++) {
+                            if (j > 0) {
+                                $el.append(document.createElement('br'));
+                            }
+                            $el[0].appendChild(document.createTextNode(parts[j]));
+                        }
+                    }
+                }
 
                 if ($('#ajaxAddToCartModal').length === 0) {
                     $('body').append(
@@ -93,10 +113,10 @@
                     if (response.success) {
                         // Update loose mini-cart elements
                         if (countSelector !== '' && response.cartCount !== undefined) {
-                            $(countSelector).html(response.cartCount);
+                            $(countSelector).text(response.cartCount);
                         }
-                        if (totalSelector !== '' && response.cartTotal !== undefined) {
-                            $(totalSelector).html(response.cartTotal);
+                        if (totalSelector !== '' && (response.cartTotalText !== undefined || response.cartTotal !== undefined)) {
+                            $(totalSelector).text(response.cartTotalText !== undefined ? response.cartTotalText : response.cartTotal);
                         }
 
                         // Update the entire Native Zen Cart Shopping Cart Sidebox
@@ -104,12 +124,12 @@
                             var $sidebox = $(sideboxSelector);
                             if ($sidebox.length) {
                                 $sidebox.replaceWith(response.sideboxHtml);
-                            } else {
+                            } else if (response.columnBoxes && response.columnBoxes.indexOf('#shoppingcart') !== -1) {
                                 var $leftCol = $('#navColumnOne, #column-left');
                                 var $rightCol = $('#navColumnTwo, #column-right');
                                 var inserted = false;
 
-                                if (response.columnBoxes && response.columnBoxes.length > 0) {
+                                if (response.columnBoxes.length > 0) {
                                     var myIndex = response.columnBoxes.indexOf('#shoppingcart');
                                     if (myIndex !== -1) {
                                         for (var i = myIndex + 1; i < response.columnBoxes.length; i++) {
@@ -176,18 +196,32 @@
 
                     // Update and trigger the Modal UI
                     if (response.success) {
-                        var successMsg = response.messages.length > 0 ? response.messages.join('<br>') : defaultSuccessMsg;
+                        var successLines = (response.messages && response.messages.length > 0) ? response.messages : [defaultSuccessMsg];
 
                         $('#aatc-icon').html('&#10004;').removeClass('error').addClass('success');
-                        $('#aatc-msg').html(successMsg);
+                        appendPlainLines($('#aatc-msg'), successLines);
                         $('#aatc-count').text(response.cartCount);
-                        $('#aatc-total').text(response.cartTotal);
+                        $('#aatc-total').text(response.cartTotalText !== undefined ? response.cartTotalText : response.cartTotal);
                         $('#aatc-totals').show();
                     } else {
-                        var errorMsg = response.messages.length > 0 ? response.messages.join('<br>') : '<?= JSCRIPT_AJAX_CART_ERROR_REQUEST ?>';
+                        var errorLines = (response.messages && response.messages.length > 0) ? response.messages : [errorFallback];
+                        var $msg = $('#aatc-msg').empty();
 
                         $('#aatc-icon').html('&#10006;').removeClass('success').addClass('error');
-                        $('#aatc-msg').html('<strong><?= JSCRIPT_AJAX_CART_ERROR_REQUEST_NOTICE ?></strong><br>' + errorMsg);
+                        $msg.append($('<strong>').text(errorNotice));
+                        $msg.append(document.createElement('br'));
+                        for (var e = 0; e < errorLines.length; e++) {
+                            if (e > 0) {
+                                $msg.append(document.createElement('br'));
+                            }
+                            var errorParts = String(errorLines[e]).split('\n');
+                            for (var p = 0; p < errorParts.length; p++) {
+                                if (p > 0) {
+                                    $msg.append(document.createElement('br'));
+                                }
+                                $msg[0].appendChild(document.createTextNode(errorParts[p]));
+                            }
+                        }
                         $('#aatc-totals').hide();
                     }
 

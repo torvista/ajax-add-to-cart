@@ -14,7 +14,7 @@ $button_forum  = '<a class="btn btn-success btn-sm" href="' . $plugin_forum . '"
 $buttons = '<div class="buttons my-2">' . $button_readme . ' ' . $button_github . ' ' . $button_forum . '</div>';
 
 return [
-    'pluginVersion' => '1.1.0',
+    'pluginVersion' => '1.1.1',
     'pluginName' => 'Ajax Add To Cart',
     'pluginDescription' => 'Allows adding products to the cart via AJAX without page reloads.' . $buttons,
     'pluginAuthor' => 'ZenExpert',

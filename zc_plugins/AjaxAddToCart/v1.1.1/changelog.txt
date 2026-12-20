@@ -1,5 +1,13 @@
 Ajax Add To Cart - Changelog
 
+v1.1.1
+- Decode currency symbols such as euro to plain text so the modal and header totals display € instead of HTML entities such as &euro;
+- Skip shopping cart sidebox rendering and insertion when the sidebox is disabled in Layout Boxes
+- Return JSON only for a real add-to-cart or Buy Now action after the cart handler has run. Other redirects that include ajax_add_to_cart, such as sanitize or CSRF failures, keep their normal HTML redirect
+- Require a matching session securityToken on POST add-to-cart JSON responses
+- Insert modal messages, cart count, and cart total as plain text, and escape the Quantity in Cart markup
+- Encode the JSON response with hex flags and send X-Content-Type-Options: nosniff
+- Sanitize messages and totals again after NOTIFY_AJAX_ADD_TO_CART_FILTER_RESPONSE so filtered payloads stay plain text
 v1.1.0
 - Inject native Shopping Cart and Checkout header links after an Ajax add when the empty-cart template omitted them
 - Extracts the markup from the active template's tpl_header.php so the injected links match Responsive Classic, ZCA Bootstrap, and custom headers
