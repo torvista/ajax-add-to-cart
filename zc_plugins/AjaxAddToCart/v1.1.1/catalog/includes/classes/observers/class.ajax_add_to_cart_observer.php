@@ -300,7 +300,7 @@ class ajax_add_to_cart_observer extends base
                 $my_location = (int)$layout_check->fields['layout_box_location'];
                 if ($my_location === 1) {
                     $column_box_default = 'tpl_box_default_right.php';
-                    $column_width = defined('BOX_WIDTH_RIGHT') ? BOX_WIDTH_RIGHT : '150';
+                    $column_width = $tplSetting->BOX_WIDTH_RIGHT === '' ? '150' : (int)$tplSetting->BOX_WIDTH_RIGHT;
                     $sideboxColumn = 'right';
                 }
 
